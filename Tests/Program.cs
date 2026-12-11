@@ -105,7 +105,7 @@ Console.WriteLine("PMDG manual door confirmation checks passed.");
 var manifestJson = "{\"version\":\"0.2.9\",\"file\":\"PegasusFDR-0.2.9-Setup.exe\",\"size\":1234,\"sha256\":\"" + new string('a', 64) + "\",\"notes\":\"Test\"}";
 var release = UpdateManifest.Parse(manifestJson);
 Check(release.IsNewerThan(new Version(0, 2, 7)), "Newer update rejected");
-Check(!release.IsNewerThan(new Version(0, 2, 8)), "Equal update accepted");
+Check(!release.IsNewerThan(release.Version), "Equal update accepted");
 Check(!release.IsNewerThan(new Version(0, 3, 0)), "Downgrade accepted");
 Check(release.InstallerUri.AbsoluteUri == "https://virtualpegasus.com/downloads/PegasusFDR-0.2.9-Setup.exe", "Update URL mismatch");
 foreach (var invalid in new[] { manifestJson.Replace("0.2.9", "../0.2.9"), manifestJson.Replace("1234", "0"), manifestJson.Replace(new string('a',64), "bad"), manifestJson.Replace("PegasusFDR-0.2.9-Setup.exe", "other.exe") })
