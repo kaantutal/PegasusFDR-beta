@@ -36,7 +36,7 @@ jobs:
           if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
           & $iscc 'installer.iss'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path 'installer-output/PegasusFDR-0.2.11-Setup.exe')) { throw 'Installer missing' }
+          if (!(Test-Path 'installer-output/PegasusFDR-0.2.13-Setup.exe')) { throw 'Installer missing' }
 
       - name: Generate release manifest
         shell: pwsh
@@ -44,8 +44,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PegasusFDR-0.2.11-Installer
+          name: PegasusFDR-0.2.13-Installer
           path: |
-            installer-output/PegasusFDR-0.2.11-Setup.exe
+            installer-output/PegasusFDR-0.2.13-Setup.exe
             installer-output/version.json
           if-no-files-found: error
