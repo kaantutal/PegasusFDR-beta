@@ -25,7 +25,7 @@ internal sealed class QualityContext
         }
         bool? taxi=null;
         if(s.Valid&&d.Paused!=true){
-            if(!s.OnGround||s.ParkingBrake||s.GroundSpeed<=0.5||rollout)taxi=false;
+            if(!s.OnGround||(s.BrakeVerified&&s.ParkingBrake)||s.GroundSpeed<=0.5||rollout)taxi=false;
             else if(continuous&&previous is {OnGround:true}&&d.MaxN1 is double n1){
                 double acceleration=(s.GroundSpeed-previous.GroundSpeed)/dt;
                 // Exclude takeoff-like power and acceleration and fast ground roll.

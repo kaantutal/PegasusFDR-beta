@@ -80,6 +80,7 @@ internal sealed partial class FlightForm
         activeRoute.Text=booking==null?"":$"{booking.FlightNumber}  |  {booking.Departure}  →  {booking.Arrival}  |  {booking.Registration} / {booking.AircraftType}";
         setupMessage.Text=pendingAbort!=null?"Waiting for server abort confirmation. Please wait before starting another flight.":recorderStatus.Text;activeMessage.Text=finishPayload!=null?"Report not confirmed yet. Retry End Flight when available.":recorderStatus.Text;
         setupMessage.ForeColor=start.Enabled?Green:Amber;activeMessage.ForeColor=end.Enabled?Green:Theme.Navy;
+        arrivalConfirmed.Text=ManualParkingBrake?"I confirm arrival at terminal / apron stand AND parking brake SET (simulation)":"I confirm arrival at a terminal / apron stand (simulation)";
         syncingConfirmation=true;try{arrivalConfirmed.Checked=apronConfirmed.Checked;arrivalConfirmed.Enabled=apronConfirmed.Enabled;}finally{syncingConfirmation=false;}
         foreach(var alert in new[]{setupAlert,activeAlert}){alert.Text=noticeText??"";alert.ForeColor=noticeError?Color.FromArgb(255,195,190):Color.FromArgb(170,245,200);alert.Visible=!string.IsNullOrEmpty(noticeText);}
     }

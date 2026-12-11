@@ -9,7 +9,7 @@
     <ApplicationIcon>Assets/pegasus.ico</ApplicationIcon>
     <AssemblyName>PegasusFDR</AssemblyName>
     <RootNamespace>PegasusFDR</RootNamespace>
-    <Version>0.2.11</Version>
+    <Version>0.2.13</Version>
     <Product>PegasusFDR</Product>
     <AssemblyTitle>PegasusFDR</AssemblyTitle>
     <Company>Virtual Pegasus Airlines</Company>

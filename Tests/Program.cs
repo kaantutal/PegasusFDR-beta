@@ -90,6 +90,41 @@ Check(FlightRules.StartDoorBlock(true,false)!=null,"Door mapping not confirmed")
 Check(FlightRules.StartDoorBlock(false,true)!=null,"Door closed");
 Check(FlightRules.StartDoorBlock(null,true)!=null,"Door unavailable");
 Console.WriteLine("Synthetic parking and start-door checks passed.");
+var fslParking=parked with {Aircraft=AircraftApproval.Evaluate("FSUIPC","FSLabs A321neo",null),ParkingBrake=false};
+Check(FlightRules.UsesManualParkingBrake(fslParking.Aircraft),"FSLabs manual brake available");
+Check(FlightRules.ParkingBlock(fslParking)!=null,"FSLabs brake requires confirmation");
+Check(FlightRules.ParkingBlock(fslParking,true)==null,"FSLabs manual brake confirmed");
+Check(FlightRules.ParkingBlock(parked with {ParkingBrake=false},true)!=null,"Fenix brake still requires IPC");
+Check(FlightRules.ParkingBlock(fslParking with {GroundSpeedKt=2},true)!=null,"Manual brake cannot allow moving aircraft");
+Check(FlightRules.ParkingBlock(fslParking with {OnGround=false},true)!=null,"Manual brake cannot allow airborne aircraft");
+Check(FlightRules.ParkingBlock(fslParking with {Engine1Firing=true},true)!=null,"Manual brake cannot allow running engine");
+Check(FlightRules.ParkingBlock(fslParking with {ParkingDataValid=false},true)!=null,"Manual brake cannot allow missing parking data");
+Check(FlightRules.ParkingBlock(fslParking with {Quality=baseline with {SimRate=512}},true)!=null,"Manual brake cannot allow high sim rate");
+Check(FlightRules.ParkingBlock(fslParking with {Quality=baseline with {Slew=1}},true)!=null,"Manual brake cannot allow slew");
+Check(FlightRules.StartDoorBlock(false,true)!=null,"Door still required");
+Check(FlightRules.UsesManualFrontDoor(fslParking.Aircraft),"FSLabs manual door available");
+Check(FlightRules.StartDoorBlock(false,true,FlightRules.UsesManualFrontDoor(fslParking.Aircraft))==null,"FSLabs closed IPC door with pilot confirmation");
+Check(FlightRules.StartDoorBlock(null,true,FlightRules.UsesManualFrontDoor(fslParking.Aircraft))==null,"FSLabs missing IPC door with pilot confirmation");
+Check(FlightRules.StartDoorBlock(true,false,FlightRules.UsesManualFrontDoor(fslParking.Aircraft))!=null,"FSLabs explicit door confirmation required");
+Check(!FlightRules.ParkingBrakeSatisfied(fslParking with {ParkingBrake=true}),"FSLabs raw positive brake still requires confirmation");
+Check(FlightRules.ValidParkingData(2,null,0,0,0,fslParking.Aircraft),"Missing FSLabs brake channel does not invalidate engine data");
+Check(!FlightRules.ValidParkingData(2,null,0,0,0,approved),"Other aircraft still require readable brake");
+Check(!FlightRules.ValidParkingData(1,null,0,0,0,fslParking.Aircraft),"FSLabs still requires twin-engine data");
+Check(!FlightRules.ValidParkingData(2,null,-1,0,0,fslParking.Aircraft),"FSLabs invalid speed rejected");
+Check(!FlightRules.ValidParkingData(2,null,0,65535,0,fslParking.Aircraft),"FSLabs invalid N2 rejected");
+var fslQuality=new QualityRules();
+for(int i=0;i<5;i++){
+    var sim=fslParking with {Utc=fslParking.Utc.AddSeconds(i),GroundSpeedKt=5,ParkingBrake=i>0,ParkingBrakeRaw=i>0?32767:0,Quality=baseline with {DoorOpen=true,EngineRunning=true}};
+    fslQuality.Observe(FlightRules.ForQuality(sim));
+}
+Check(!fslQuality.Observed("PARK_BRAKE")&&!fslQuality.Observed("DOOR"),"Unverified FSLabs channels not scored");
+Check(!fslQuality.Events.Any(x=>x.Code is "PARK_BRAKE" or "DOOR"),"No false FSLabs brake or door penalties");
+var fslRate=new QualityRules(); fslRate.Observe(FlightRules.ForQuality(fslParking with {Quality=baseline with {SimRate=512}}));
+Check(fslRate.Cancelled,"FSLabs sim rate still cancels");
+var fslSlew=new QualityRules(); fslSlew.Observe(FlightRules.ForQuality(fslParking with {Quality=baseline with {Slew=1}}));
+Check(fslSlew.Cancelled,"FSLabs slew still cancels");
+Console.WriteLine("FSLabs manual parking and door compatibility tests passed.");
+
 
 var pmdgDoor=AircraftApproval.Evaluate("FSUIPC","PMDG 737-800",null);
 Check(FlightRules.UsesManualFrontDoor(pmdgDoor),"PMDG manual confirmation enabled");

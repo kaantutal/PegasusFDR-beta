@@ -4,7 +4,7 @@ using System.Xml.Linq;
 using PegasusFDR;
 
 var root = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
-var notes = args.Length > 1 ? args[1] : "Updated Pegasus application and installer icons. Flight recording and simulation-rate rules are unchanged.";
+var notes = args.Length > 1 ? args[1] : "FSLabs A321neo: explicit stand/brake and front-door confirmations, independent raw brake diagnostics, and no deductions from unverified brake/door channels. Other aircraft and disqualification rules retained.";
 var version = XDocument.Load(Path.Combine(root, "Client", "PegasusFDR.csproj")).Descendants("Version").Single().Value;
 if (!System.Version.TryParse(version, out var v) || v.Build < 0 || v.Revision >= 0 || v.ToString(3) != version)
     throw new InvalidDataException("Invalid version.");

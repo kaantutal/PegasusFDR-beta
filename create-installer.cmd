@@ -19,12 +19,12 @@ if not exist "publish\PegasusFDR.exe" goto fail
 echo Compiling installer...
 "%ISCC%" "installer.iss"
 if errorlevel 1 goto fail
-if not exist "installer-output\PegasusFDR-0.2.11-Setup.exe" goto fail
+if not exist "installer-output\PegasusFDR-0.2.13-Setup.exe" goto fail
 dotnet run --project "ReleaseManifest\ReleaseManifest.csproj" -c Release -- .
 if errorlevel 1 goto fail
 if not exist "installer-output\version.json" goto fail
 echo.
-echo SUCCESS: installer-output\PegasusFDR-0.2.11-Setup.exe
+echo SUCCESS: installer-output\PegasusFDR-0.2.13-Setup.exe
 echo SUCCESS: installer-output\version.json
 pause
 exit /b 0

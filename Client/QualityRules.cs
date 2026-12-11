@@ -39,7 +39,7 @@ internal sealed record QualityTelemetry(int? LeftBrake, int? RightBrake, int? Sl
     public bool? Paused { get; init; }
 }
 internal sealed record QualitySample(DateTimeOffset Utc, bool OnGround, bool ParkingBrake,
-    bool Valid, double GroundSpeed, QualityTelemetry Data);
+    bool Valid, double GroundSpeed, QualityTelemetry Data, bool BrakeVerified = true);
 internal sealed record QualityEvent(DateTimeOffset Utc, string Code, string Detail, decimal Deduction);
 internal sealed record PenaltyRule(string Code, string Label, decimal Points, int Samples, bool Cancel = false);
 internal sealed class QualityRules
@@ -117,8 +117,8 @@ internal sealed class QualityRules
         }
         Rule(0, Only(s.OnGround&&d.Taxi==true,s.GroundSpeed>30?true:s.GroundSpeed<=15?false:d.Turning.HasValue?d.Turning.Value:null));
         Rule(1, Only(s.OnGround&&d.Taxi==true,Check(d.MaxN1,x=>x>40)));
-        Rule(2, Only(contiguous&&s.OnGround&&previous is {OnGround:true,ParkingBrake:false},s.ParkingBrake&&s.GroundSpeed>0.5));
-        Rule(3, Both(Either(d.EngineRunning,s.GroundSpeed>0.5),d.DoorOpen));
+        Rule(2, Only(s.BrakeVerified&&contiguous&&s.OnGround&&previous is {OnGround:true,ParkingBrake:false,BrakeVerified:true},s.ParkingBrake&&s.GroundSpeed>0.5));
+        Rule(3, d.DoorOpen.HasValue ? Both(Either(d.EngineRunning,s.GroundSpeed>0.5),d.DoorOpen) : null);
         Rule(4, Only(!s.OnGround&&d.Altitude is <10000,Check(d.Ias,x=>x>250)));
         Rule(5, Only(!s.OnGround,Either(d.Overspeed,d.Stall)));
         Rule(6, Only(!s.OnGround,Either(Check(d.Bank,x=>Math.Abs(x)>35),Check(d.Pitch,x=>x>25||x< -15))));

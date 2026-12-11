@@ -1,7 +1,7 @@
 [Setup]
 AppId=VirtualPegasus.ACARS
 AppName=PegasusFDR
-AppVersion=0.2.11
+AppVersion=0.2.13
 AppPublisher=Virtual Pegasus Airlines
 DefaultDirName={localappdata}\Programs\PegasusFDR
 DefaultGroupName=PegasusFDR
@@ -9,7 +9,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=installer-output
-OutputBaseFilename=PegasusFDR-0.2.11-Setup
+OutputBaseFilename=PegasusFDR-0.2.13-Setup
 SetupIconFile=Client\Assets\pegasus.ico
 UninstallDisplayIcon={app}\PegasusFDR.exe
 Compression=lzma2
@@ -34,7 +34,7 @@ Filename: "{app}\PegasusFDR.exe"; Description: "Launch PegasusFDR"; WorkingDir: 
 
 [Messages]
 WelcomeLabel1=Welcome to PegasusFDR Installer
-WelcomeLabel2=This wizard will install PegasusFDR 0.2.11 on your computer.%n%nClick Next to continue.
+WelcomeLabel2=This wizard will install PegasusFDR 0.2.13 on your computer.%n%nClick Next to continue.
 
 [UninstallDelete]
 Type: files; Name: "{localappdata}\PegasusFDR\remember-login.bin"

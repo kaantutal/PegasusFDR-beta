@@ -21,7 +21,11 @@ internal sealed class SimulatorReader : IDisposable
     private readonly Offset<short> engine2 = new(0x092C);
     private readonly Offset<ushort> n2Engine1 = new(0x0896);
     private readonly Offset<ushort> n2Engine2 = new(0x092E);
-    private readonly Offset<short> parkBrake = new(0x0BC8);
+    private readonly Offset<short> parkBrake = new("ParkingBrake", 0x0BC8);
+    private int? ReadParkingBrake() {
+        try { FSUIPCConnection.Process("ParkingBrake"); return parkBrake.Value; }
+        catch (FSUIPCException) { return null; }
+    }
     // Aircraft title and current aircraft path are documented 256-byte IPC strings.
     // Separate groups let one unsupported identity offset fail without losing telemetry.
     private readonly Offset<string> aircraftTitle = new("AircraftTitle", 0x3D00, 256);
@@ -114,15 +118,14 @@ internal sealed class SimulatorReader : IDisposable
         FSUIPCConnection.Process();
         if(ground.Value is not (0 or 1)) throw new InvalidOperationException("Invalid ground-state offset.");
         // The current approved fleet is twin-engine. Unknown/unsupported values fail closed.
-        bool valid=engineCount.Value==2 && parkBrake.Value>=0 && speed.Value>=0
-            && n2Engine1.Value<=32768 && n2Engine2.Value<=32768;
         var pos=ReadPosition();
-        var identity=ReadAircraft(); var exit=ReadExitOne();
+        var identity=ReadAircraft(); var exit=ReadExitOne(); var brakeRaw=ReadParkingBrake();
+        bool valid=FlightRules.ValidParkingData(engineCount.Value,brakeRaw,speed.Value,n2Engine1.Value,n2Engine2.Value,identity);
         return new Sample(DateTimeOffset.UtcNow,speed.Value/65536.0*1.94384449,
             altitude.Value/4294967296.0*3.280839895,verticalSpeed.Value/256.0*196.850394,
             ground.Value==1,engineCount.Value,engine1.Value!=0,engine2.Value!=0,
             n2Engine1.Value*100.0/16384.0,n2Engine2.Value*100.0/16384.0,
-            parkBrake.Value>=30000,valid,identity,ReadQuality(identity,exit),exit,pos.Item1,pos.Item2);
+            brakeRaw is >=30000,valid,identity,ReadQuality(identity,exit),exit,pos.Item1,pos.Item2,brakeRaw);
     }
     public void Dispose(){if(Connected){try{FSUIPCConnection.Close();}finally{Connected=false;}}}
 }

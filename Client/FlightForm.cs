@@ -14,7 +14,7 @@ internal sealed partial class FlightForm : Form
     private FlightPayload? finishPayload;
     private FlightPayload Payload(Sample s,bool stand=false,bool door=false) => new(
         s.Latitude ?? throw new InvalidOperationException("Position unavailable."), s.Longitude ?? throw new InvalidOperationException("Position unavailable."),
-        s.AltitudeFt,s.GroundSpeedKt,s.OnGround,s.ParkingBrake,!s.Engine1Firing&&!s.Engine2Firing&&s.Engine1N2<=5&&s.Engine2N2<=5,
+        s.AltitudeFt,s.GroundSpeedKt,s.OnGround,(stand?FlightRules.ParkingBrakeSatisfied(s,apronConfirmed.Checked):s.ParkingBrake),!s.Engine1Firing&&!s.Engine2Firing&&s.Engine1N2<=5&&s.Engine2N2<=5,
         s.ParkingDataValid,door,stand,s.Quality.Slew==1||quality?.Events.Any(e=>e.Code=="SLEW")==true,s.Aircraft.ApprovedModel??"",s.Aircraft.IcaoType??"",ipcName,quality?.Events.Select(e=>e.Code).Distinct().ToArray()??[]);
     private static bool PositionJump(Sample? a,Sample b) {
         if(a?.Latitude is not double lat || a.Longitude is not double lon || b.Latitude is not double lat2 || b.Longitude is not double lon2)return false;
@@ -104,21 +104,26 @@ internal sealed partial class FlightForm : Form
         string.Equals(booking.AircraftType, last.Aircraft.IcaoType, StringComparison.OrdinalIgnoreCase);
     private bool ManualFrontDoor => FlightRules.UsesManualFrontDoor(last?.Aircraft);
     private string? DoorBlock => FlightRules.StartDoorBlock(last?.ExitOneOpen,frontDoorConfirmed.Checked,ManualFrontDoor);
-    private bool ParkedReady => reader.Connected && parkedSamples>=3 && FlightRules.ParkingBlock(last)==null;
+    private bool ManualParkingBrake => FlightRules.UsesManualParkingBrake(last?.Aircraft);
+    // Eligibility for ticking the confirmation. Start/End still require explicit pilot confirmation.
+    private bool ParkedReady => reader.Connected && parkedSamples>=3 && FlightRules.ParkingBlock(last,ManualParkingBrake)==null;
     private void RefreshControls(){
         bool recording=writer!=null;
         flightType.Enabled=!recording&&!busy;load.Enabled=!recording&&!busy&&flightType.SelectedIndex==0;
         connect.Enabled=!reader.Connected&&!busy;
+        apronConfirmed.Text=ManualParkingBrake ? "I confirm terminal / apron stand AND parking brake SET (simulation)" : "I confirm the aircraft is at a terminal / apron stand (simulation)";
         apronConfirmed.Enabled=ParkedReady&&!busy&&(!recording||landed);
         frontDoorConfirmed.Text=ManualFrontDoor ? "I confirm the front passenger door is open (simulation)" : "Exit 1 matches the open front passenger door in this simulator";
         frontDoorConfirmed.Enabled=!recording&&!busy&&ParkedReady&&(ManualFrontDoor||last?.ExitOneOpen==true);
+        if(ManualParkingBrake)brakeStatus.Text=apronConfirmed.Checked?"PILOT CONFIRMED":"MANUAL CONFIRMATION REQUIRED";
+        if(ManualFrontDoor)doorStatus.Text=frontDoorConfirmed.Checked?"Pilot-confirmed (not IPC verified)":"Manual confirmation required ("+last?.Aircraft.ApprovedModel+")";
         start.Enabled=!recording&&!busy&&!sending&&pendingAbort==null&&sessionKey==null&&ParkedReady&&DoorBlock==null&&apronConfirmed.Checked&&BookingMatchesAircraft&&flightType.SelectedIndex==0;
         end.Enabled=recording&&!busy&&!sending&&(finishPayload!=null||(seenAir&&landed&&ParkedReady&&apronConfirmed.Checked));
         recorderStatus.Text=busy?"Checking booking with server...":!recording&&booking==null?"Load an active booking."
             :!recording&&!BookingMatchesAircraft?"Booked aircraft type must match the recognized simulator add-on.":recording&&!seenAir?"End Flight requires an airborne flight and landing."
             :recording&&!landed?"Waiting for landing."
-            :!ParkedReady?(FlightRules.ParkingBlock(last)??"Checking stable parking state...")
-            :!apronConfirmed.Checked?"Confirm terminal / apron stand location."
+            :!ParkedReady?(FlightRules.ParkingBlock(last,ManualParkingBrake)??"Checking stable parking state...")
+            :!apronConfirmed.Checked?(ManualParkingBrake?"Confirm terminal / apron stand and parking brake SET (manual).":"Confirm terminal / apron stand location.")
             :!recording&&DoorBlock!=null?DoorBlock
             :recording?"Ready to end flight.":"Ready to start flight.";
         RenderFlightDesk(recording);
@@ -139,12 +144,12 @@ internal sealed partial class FlightForm : Form
         last=s;
         aircraftStatus.Text=s.Aircraft.Approved ? s.Aircraft.ApprovedModel+" — Approved" : s.Aircraft.Title+" — Not approved";
         aircraftStatus.ForeColor=s.Aircraft.Approved?Color.FromArgb(34,117,64):Color.FromArgb(174,43,45);
-        var block=FlightRules.ParkingBlock(s);
+        var block=FlightRules.ParkingBlock(s,FlightRules.UsesManualParkingBrake(s.Aircraft));
         parkedSamples=block==null?Math.Min(3,parkedSamples+1):0;
         engineStatus.Text=s.ParkingDataValid?$"1: {(s.Engine1Firing?"ON":"OFF")} ({s.Engine1N2:0.0}% N2) | 2: {(s.Engine2Firing?"ON":"OFF")} ({s.Engine2N2:0.0}% N2)":"Unavailable / unsupported";
-        brakeStatus.Text=s.ParkingDataValid?(s.ParkingBrake?"SET":"RELEASED"):"Unavailable";
+        brakeStatus.Text=ManualParkingBrake ? (apronConfirmed.Checked?"PILOT CONFIRMED":"MANUAL CONFIRMATION REQUIRED") : s.ParkingDataValid?(s.ParkingBrake?"SET":"RELEASED"):"Unavailable";
         parkStatus.Text=block??(parkedSamples>=3?"Parked — apron not verified":"Checking stable parking state...");
-        doorStatus.Text=ManualFrontDoor ? (frontDoorConfirmed.Checked ? "Pilot-confirmed (not IPC verified)" : "Manual confirmation required (PMDG)") : s.ExitOneOpen switch {true=>"OPEN (mapping must be confirmed)",false=>"CLOSED / not mapped",null=>"Unavailable"};
+        doorStatus.Text=ManualFrontDoor ? (frontDoorConfirmed.Checked ? "Pilot-confirmed (not IPC verified)" : "Manual confirmation required ("+s.Aircraft.ApprovedModel+")") : s.ExitOneOpen switch {true=>"OPEN (mapping must be confirmed)",false=>"CLOSED / not mapped",null=>"Unavailable"};
         if(block!=null)apronConfirmed.Checked=false;
         if(block!=null||(!ManualFrontDoor&&s.ExitOneOpen!=true))frontDoorConfirmed.Checked=false;
     }
@@ -183,7 +188,7 @@ internal sealed partial class FlightForm : Form
             if(current!=expected){booking=null;apronConfirmed.Checked=false;bookingLabel.Text="Booking changed. Load booking again.";Log(bookingLabel.Text);return;}
             if(!reader.Connected)return;
             var fresh=reader.Read();UpdateParking(fresh);
-            if(!ParkedReady||DoorBlock!=null||!BookingMatchesAircraft||!apronConfirmed.Checked||flightType.SelectedIndex!=0||fresh.Aircraft.Key!=expectedAircraft)return;
+            if(!ParkedReady||FlightRules.ParkingBlock(fresh,apronConfirmed.Checked)!=null||DoorBlock!=null||!BookingMatchesAircraft||!apronConfirmed.Checked||flightType.SelectedIndex!=0||fresh.Aircraft.Key!=expectedAircraft)return;
             quality=new QualityRules();sessionKey=Guid.NewGuid().ToString("N");
             var reply=await api.FlightAsync("start",sessionKey,expected.Id,Payload(fresh,true,true));
             if(reply.State!="active")throw new InvalidOperationException("Server did not open a flight session.");
@@ -191,10 +196,10 @@ internal sealed partial class FlightForm : Form
             var afterStart=reader.Read();
             if(afterStart.Quality.Slew==1||PositionJump(fresh,afterStart)){CancelSession("slew");return;}
             if(afterStart.Quality.SimRate is >256){EvaluateQuality(afterStart);CancelSession("sim-rate");return;}
-            if(FlightRules.ParkingBlock(afterStart)!=null||FlightRules.StartDoorBlock(afterStart.ExitOneOpen,frontDoorConfirmed.Checked,FlightRules.UsesManualFrontDoor(afterStart.Aircraft))!=null||afterStart.Aircraft.Key!=expectedAircraft)throw new InvalidOperationException("Parking state changed during start.");
+            if(FlightRules.ParkingBlock(afterStart,apronConfirmed.Checked)!=null||!apronConfirmed.Checked||FlightRules.StartDoorBlock(afterStart.ExitOneOpen,frontDoorConfirmed.Checked,FlightRules.UsesManualFrontDoor(afterStart.Aircraft))!=null||afterStart.Aircraft.Key!=expectedAircraft)throw new InvalidOperationException("Parking state changed during start.");
             string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PegasusFDR","Recordings");Directory.CreateDirectory(dir);
             file=Path.Combine(dir,$"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.jsonl");writer=new StreamWriter(file,false){AutoFlush=true};
-            writer.WriteLine(JsonSerializer.Serialize(new {kind="start",utc=DateTimeOffset.UtcNow,booking,simName,mode="online-beta",apronConfirmedByPilot=true,frontDoorConfirmedByPilot=true,frontDoorMappingConfirmedByPilot=!FlightRules.UsesManualFrontDoor(fresh.Aircraft),frontDoorVerification=FlightRules.UsesManualFrontDoor(fresh.Aircraft)?"pilot-manual":"ipc-exit1-and-pilot",parkingSample=fresh}));
+            writer.WriteLine(JsonSerializer.Serialize(new {kind="start",utc=DateTimeOffset.UtcNow,booking,simName,mode="online-beta",apronConfirmedByPilot=true,frontDoorConfirmedByPilot=true,frontDoorMappingConfirmedByPilot=!FlightRules.UsesManualFrontDoor(fresh.Aircraft),frontDoorVerification=FlightRules.UsesManualFrontDoor(fresh.Aircraft)?"pilot-manual":"ipc-exit1-and-pilot",parkingBrakeVerification=FlightRules.UsesManualParkingBrake(fresh.Aircraft)?"pilot-manual":"ipc",parkingSample=fresh}));
             quality=new QualityRules();qualityContext=new QualityContext();latestPenalty.Text="No penalties recorded.";latestPenalty.ForeColor=Green;qualityLog.Clear();qualityLog.AppendText("Initial score: 5.00 / 5.00 (provisional)"+Environment.NewLine);
             recordingAircraftKey=fresh.Aircraft.Key;seenAir=false;landed=false;airborneSamples=0;airTime=TimeSpan.Zero;clock.Restart();lastTick=0;apronConfirmed.Checked=false;frontDoorConfirmed.Checked=false;Log("Server flight session started.");footer.Text="Recording • Live Map";liveLink.Text="LIVE MAP · CONNECTING";liveLink.ForeColor=Amber;nextSend=DateTimeOffset.UtcNow;EvaluateQuality(fresh);
         }catch(Exception ex){if(sessionKey!=null)CancelSession("interrupted");writer?.Dispose();writer=null;booking=null;apronConfirmed.Checked=false;bookingLabel.Text="Start failed. Reload booking.";noticeText="START FAILED: "+ex.Message;noticeError=true;Log(ex.Message);}
@@ -223,7 +228,7 @@ internal sealed partial class FlightForm : Form
                 phase.Text=s.OnGround?(seenAir?"Ground after airborne":"On ground"):"Airborne";
                 if(PositionJump(previous,s))s=s with {Quality=s.Quality with {Teleport=true}};
                 EvaluateQuality(s);if(writer!=null&&DateTimeOffset.UtcNow>=nextSend)_=SendTelemetry(s);writer?.WriteLine(JsonSerializer.Serialize(new{kind="sample",sample=s}));elapsed.Text=clock.Elapsed.ToString(@"hh\:mm\:ss");airborne.Text=airTime.ToString(@"hh\:mm\:ss");
-            }else {phase.Text=s.OnGround?"On ground":"Airborne";if(tabs.SelectedIndex==4)RenderDiagnostics(s,new QualitySample(s.Utc,s.OnGround,s.ParkingBrake,s.ParkingDataValid,s.GroundSpeedKt,s.Quality));}
+            }else {phase.Text=s.OnGround?"On ground":"Airborne";if(tabs.SelectedIndex==4)RenderDiagnostics(s,FlightRules.ForQuality(s));}
             UpdateParking(s);
         }catch(Exception ex){Log("Recording interrupted: "+ex.Message);CancelSession("interrupted");try{reader.Dispose();}catch{}ResetParking();speed.Text=altitude.Text=vs.Text=phase.Text="—";simStatus.Text="Disconnected";footer.Text="Connection lost — automatic retry";nextProbe=DateTimeOffset.UtcNow.AddSeconds(5);}
         RefreshControls();
@@ -237,7 +242,8 @@ internal sealed partial class FlightForm : Form
                 if(fresh.Quality.Slew==1||fresh.Quality.Teleport==true){CancelSession("slew");return;}
                 if(!fresh.Aircraft.Approved||fresh.Aircraft.Key!=recordingAircraftKey){CancelSession("interrupted");return;}
                 EvaluateQuality(fresh);if(writer==null||sessionKey==null)return;
-                if(!ParkedReady||!apronConfirmed.Checked)return;
+                if(!ParkedReady||!apronConfirmed.Checked||FlightRules.ParkingBlock(fresh,apronConfirmed.Checked)!=null)return;
+                writer.WriteLine(JsonSerializer.Serialize(new {kind="finish-confirmation",utc=DateTimeOffset.UtcNow,parkingBrakeVerification=FlightRules.UsesManualParkingBrake(fresh.Aircraft)?"pilot-manual":"ipc",parkingSample=fresh}));
                 finishPayload=Payload(fresh,true);
             }
             var reply=await api.FlightAsync("finish",sessionKey,booking.Id,finishPayload);
@@ -250,7 +256,7 @@ internal sealed partial class FlightForm : Form
     }
     private void EvaluateQuality(Sample sample){
         if(quality==null)return;
-        var observation=qualityContext.Enrich(new QualitySample(sample.Utc,sample.OnGround,sample.ParkingBrake,sample.ParkingDataValid,sample.GroundSpeedKt,sample.Quality));
+        var observation=qualityContext.Enrich(FlightRules.ForQuality(sample));
         foreach(var item in quality.Observe(observation)){
             string text=$"{item.Utc:HH:mm:ss} UTC | {(item.Deduction>0?"-"+item.Deduction.ToString("0.00",CultureInfo.InvariantCulture):"REVIEW")} | {item.Detail}";
             qualityLog.AppendText(text+Environment.NewLine);Log(text);
@@ -269,7 +275,7 @@ internal sealed partial class FlightForm : Form
     private void RenderDiagnostics(Sample sample,QualitySample observation){
         var d=observation.Data;
         string F(object? value)=>value==null?"Unavailable":value is double n?n.ToString("0.00",CultureInfo.InvariantCulture):value.ToString()??"Unavailable";
-        var lines=new List<string>{"SIMULATOR QUALITY DIAGNOSTICS (simulation only)","IPC: "+ipcName,"Aircraft: "+(sample.Aircraft.ApprovedModel??"Unknown"),"Sample UTC: "+sample.Utc.ToString("O"),"Readings are candidates; a value is not proof of add-on compatibility.","",$"Ground: {sample.OnGround} | Speed kt: {F(sample.GroundSpeedKt)} | Brake: {sample.ParkingBrake}",$"Taxi estimate: {F(d.Taxi)} | Turning: {F(d.Turning)} | Heading: {F(d.Heading)}",$"N1 max %: {F(d.MaxN1)} | Engine running: {F(d.EngineRunning)}",$"Exit 1 raw: {F(sample.ExitOneOpen)} | Door evaluated: {F(d.DoorOpen)}",$"IAS kt: {F(d.Ias)} | Altitude ft: {F(d.Altitude)} | AGL ft: {F(d.HeightAgl)}",$"Bank: {F(d.Bank)} | Pitch: {F(d.Pitch)} | G: {F(d.G)}",$"Overspeed: {F(d.Overspeed)} | Stall: {F(d.Stall)} | Flap/Gear: {F(d.FlapGearLimitExceeded)}",$"Beacon: {F(d.Beacon)} | Landing: {F(d.LandingLights)} | Strobe: {F(d.Strobe)}",$"Approach estimate: {F(d.Approach)} | VS fpm: {F(d.VerticalSpeed)}",$"Held touchdown fpm: {F(d.RawTouchdownFpm)} | Held touchdown G: {F(d.RawTouchdownG)}",$"Touchdown event fpm: {F(d.TouchdownFpm)} | G: {F(d.TouchdownG)}",$"Reverser: {F(d.Reverser)} | Fuel lb: {F(d.FuelPounds)} | Fuel added: {F(d.FuelAddedInAir)}",$"Slew: {F(d.Slew)} | Rate raw: {F(d.SimRate)} | Paused: {F(d.Paused)}","", "QNH / runway geometry: not implemented; no deduction.", "PMDG door mapping: unverified; no automatic door deduction.", "Wrong arrival: server rejects finish at incorrect airport.", "", "RULE COVERAGE (current recording)"};
+        var lines=new List<string>{"SIMULATOR QUALITY DIAGNOSTICS (simulation only)","IPC: "+ipcName,"Aircraft: "+(sample.Aircraft.ApprovedModel??"Unknown"),"Sample UTC: "+sample.Utc.ToString("O"),"Readings are candidates; a value is not proof of add-on compatibility.","",$"Ground: {sample.OnGround} | Speed kt: {F(sample.GroundSpeedKt)} | Brake IPC candidate: {sample.ParkingBrake} | IPC 0x0BC8 raw: {F(sample.ParkingBrakeRaw)} | Brake verified for scoring: {observation.BrakeVerified}",$"Taxi estimate: {F(d.Taxi)} | Turning: {F(d.Turning)} | Heading: {F(d.Heading)}",$"N1 max %: {F(d.MaxN1)} | Engine running: {F(d.EngineRunning)}",$"Exit 1 raw: {F(sample.ExitOneOpen)} | Door evaluated: {F(d.DoorOpen)}",$"IAS kt: {F(d.Ias)} | Altitude ft: {F(d.Altitude)} | AGL ft: {F(d.HeightAgl)}",$"Bank: {F(d.Bank)} | Pitch: {F(d.Pitch)} | G: {F(d.G)}",$"Overspeed: {F(d.Overspeed)} | Stall: {F(d.Stall)} | Flap/Gear: {F(d.FlapGearLimitExceeded)}",$"Beacon: {F(d.Beacon)} | Landing: {F(d.LandingLights)} | Strobe: {F(d.Strobe)}",$"Approach estimate: {F(d.Approach)} | VS fpm: {F(d.VerticalSpeed)}",$"Held touchdown fpm: {F(d.RawTouchdownFpm)} | Held touchdown G: {F(d.RawTouchdownG)}",$"Touchdown event fpm: {F(d.TouchdownFpm)} | G: {F(d.TouchdownG)}",$"Reverser: {F(d.Reverser)} | Fuel lb: {F(d.FuelPounds)} | Fuel added: {F(d.FuelAddedInAir)}",$"Slew: {F(d.Slew)} | Rate raw: {F(d.SimRate)} | Paused: {F(d.Paused)}","", "QNH / runway geometry: not implemented; no deduction.", "PMDG / FSLabs door mapping: unverified; no automatic door deduction. FSLabs brake: pilot attestation only, no automatic brake deduction.", "Wrong arrival: server rejects finish at incorrect airport.", "", "RULE COVERAGE (current recording)"};
         foreach(var rule in QualityRules.Catalog)lines.Add(rule.Code+": "+(quality?.Events.Any(e=>e.Code==rule.Code)==true?"FLAGGED":quality?.Observed(rule.Code)==true?"OBSERVED":"NOT OBSERVED"));
         // Preserve the scroll position as far as possible while viewing live diagnostics.
         int selection=Math.Min(diagnostics.SelectionStart,diagnostics.TextLength);diagnostics.Text=string.Join(Environment.NewLine,lines);diagnostics.SelectionStart=Math.Min(selection,diagnostics.TextLength);
